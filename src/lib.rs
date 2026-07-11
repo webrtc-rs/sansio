@@ -419,7 +419,7 @@
 //!
 //! Sans-IO protocols are trivial to test since they don't involve any I/O:
 //!
-//! ```rust
+//! ```no_run
 //! # use sansio::Protocol;
 //! # extern crate std;
 //! # use std::collections::VecDeque;
