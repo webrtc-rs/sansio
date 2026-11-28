@@ -145,6 +145,7 @@
 //! ```rust
 //! # extern crate std;
 //! use sansio::Protocol;
+//! use std::collections::VecDeque;
 //! use std::time::{Duration, Instant};
 //!
 //! # #[derive(Debug)]
@@ -160,7 +161,9 @@
 //! struct HeartbeatProtocol {
 //!     next_heartbeat: Option<Instant>,
 //!     heartbeat_interval: Duration,
-//!     pending_write: Option<Vec<u8>>,
+//!     // A queue, not a single slot: queuing a heartbeat or a goodbye must never
+//!     // replace a message that has not been polled yet.
+//!     write_outs: VecDeque<Vec<u8>>,
 //! }
 //!
 //! impl HeartbeatProtocol {
@@ -168,7 +171,7 @@
 //!         Self {
 //!             next_heartbeat: None,
 //!             heartbeat_interval: interval,
-//!             pending_write: None,
+//!             write_outs: VecDeque::new(),
 //!         }
 //!     }
 //! }
@@ -192,17 +195,17 @@
 //!     }
 //!
 //!     fn handle_write(&mut self, msg: Vec<u8>) -> Result<(), Self::Error> {
-//!         self.pending_write = Some(msg);
+//!         self.write_outs.push_back(msg);
 //!         Ok(())
 //!     }
 //!
 //!     fn poll_write(&mut self) -> Option<Self::Wout> {
-//!         self.pending_write.take()
+//!         self.write_outs.pop_front()
 //!     }
 //!
 //!     fn handle_timeout(&mut self, now: Instant) -> Result<(), Self::Error> {
 //!         // Send heartbeat
-//!         self.pending_write = Some(b"HEARTBEAT".to_vec());
+//!         self.write_outs.push_back(b"HEARTBEAT".to_vec());
 //!         self.next_heartbeat = Some(now + self.heartbeat_interval);
 //!         Ok(())
 //!     }
@@ -212,8 +215,8 @@
 //!     }
 //!
 //!     fn close(&mut self, _now: Instant) -> Result<(), Self::Error> {
-//!         // Say goodbye and stop the heartbeat timer
-//!         self.pending_write = Some(b"BYE".to_vec());
+//!         // Queue the goodbye behind anything not yet polled, and stop the heartbeat timer
+//!         self.write_outs.push_back(b"BYE".to_vec());
 //!         self.next_heartbeat = None;
 //!         Ok(())
 //!     }
@@ -224,8 +227,12 @@
 //! protocol.handle_read((start, b"hello".to_vec())).unwrap();
 //! assert_eq!(protocol.poll_timeout(), Some(start + Duration::from_secs(1)));
 //!
+//! // Data queued before closing still goes out, ahead of the goodbye
+//! protocol.handle_write(b"last words".to_vec()).unwrap();
 //! protocol.close(start + Duration::from_millis(500)).unwrap();
+//! assert_eq!(protocol.poll_write(), Some(b"last words".to_vec()));
 //! assert_eq!(protocol.poll_write(), Some(b"BYE".to_vec()));
+//! assert_eq!(protocol.poll_write(), None);
 //! assert_eq!(protocol.poll_timeout(), None);
 //! ```
 //!
@@ -442,6 +449,25 @@
 //!
 //!     fn poll_write(&mut self) -> Option<Self::Wout> {
 //!         self.inner.poll_write()
+//!     }
+//!
+//!     // Forward the provided methods too. Any left out here would silently fall back to the
+//!     // trait's do-nothing default, hiding the inner protocol's events and timers, including
+//!     // any timer its `close` arms, from the caller.
+//!     fn handle_event(&mut self, evt: Ein) -> Result<(), Self::Error> {
+//!         self.inner.handle_event(evt)
+//!     }
+//!
+//!     fn poll_event(&mut self) -> Option<Self::Eout> {
+//!         self.inner.poll_event()
+//!     }
+//!
+//!     fn handle_timeout(&mut self, now: Self::Time) -> Result<(), Self::Error> {
+//!         self.inner.handle_timeout(now)
+//!     }
+//!
+//!     fn poll_timeout(&mut self) -> Option<Self::Time> {
+//!         self.inner.poll_timeout()
 //!     }
 //!
 //!     fn close(&mut self, now: Self::Time) -> Result<(), Self::Error> {
