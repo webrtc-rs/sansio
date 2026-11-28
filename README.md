@@ -99,14 +99,27 @@ impl Protocol<Vec<u8>, Vec<u8>, ()> for MyProtocol {
 }
 ```
 
-**No timeout needed:**
+**No time needed:**
 
 ```rust
 impl Protocol<Vec<u8>, Vec<u8>, ()> for MyProtocol {
-    type Time = ();  // Unit type when timeouts aren't used
+    type Time = ();  // Unit type when the protocol never depends on time
     // ...
 }
 ```
+
+### Where Time Comes From
+
+A protocol should never read a clock itself. The caller supplies every instant, which makes a
+protocol deterministic and lets tests replay a whole session without sleeping:
+
+- `handle_timeout(now)` and `close(now)` take the current time as an argument, because they
+  have no input message to carry it.
+- `handle_read`, `handle_write` and `handle_event` take only a message. If your protocol needs
+  the time when processing one, make it part of the message type, e.g.
+  `Rin = (Instant, Vec<u8>)` or a struct with a `now` field.
+- `poll_*` methods take no time. Do any time-dependent work in the `handle_*` or `close` call
+  that caused it, or in `handle_timeout`.
 
 ## The Protocol Trait
 
@@ -133,7 +146,7 @@ pub trait Protocol<Rin, Win, Ein> {
     fn poll_timeout(&mut self) -> Option<Self::Time>;
 
     // Lifecycle
-    fn close(&mut self) -> Result<(), Self::Error>;
+    fn close(&mut self, now: Self::Time) -> Result<(), Self::Error>;
 }
 ```
 
@@ -143,8 +156,22 @@ Add `sansio` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-sansio = "1"
+sansio = "2"
 ```
+
+### Migrating from 1.x
+
+`close` now takes the current time, like `handle_timeout`:
+
+```rust
+// 1.x
+fn close(&mut self) -> Result<(), Self::Error>;
+// 2.x
+fn close(&mut self, now: Self::Time) -> Result<(), Self::Error>;
+```
+
+Implementations that ignore time can add a `_now: Self::Time` parameter. Wrappers should pass
+`now` on to the protocol they wrap. Callers pass the current time, or `()` when `Time = ()`.
 
 ## Example: Uppercase Protocol
 

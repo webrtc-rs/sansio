@@ -24,10 +24,24 @@
 //!
 //! - **With std**: Use `std::time::Instant` or `std::time::SystemTime`
 //! - **Embedded/bare-metal**: Use `u64` for tick counts, `i64` for milliseconds, or custom time types
-//! - **No timeouts**: Use `()` (unit type) when timeout handling isn't needed
+//! - **No time needed**: Use `()` (unit type) when the protocol never depends on time
 //!
 //! This flexibility means timeout functionality works everywhere - you just choose the
 //! appropriate time type for your platform.
+//!
+//! ### Where time comes from
+//!
+//! A protocol should never read a clock itself. The caller supplies every instant, which
+//! makes a protocol deterministic and lets tests replay a whole session without sleeping:
+//!
+//! - **`handle_timeout(now)`** and **`close(now)`** take the current time as an argument,
+//!   because they have no input message to carry it.
+//! - **`handle_read`**, **`handle_write`** and **`handle_event`** take only a message. If
+//!   your protocol needs the time when processing one, make it part of the message type,
+//!   e.g. `Rin = (Instant, Vec<u8>)` or a struct with a `now` field that records when the
+//!   message was received or submitted.
+//! - **`poll_*`** methods take no time. Do any time-dependent work in the `handle_*` or
+//!   `close` call that caused it, or in `handle_timeout`.
 //!
 //! ## The Protocol Trait
 //!
@@ -159,16 +173,17 @@
 //!     }
 //! }
 //!
-//! impl Protocol<Vec<u8>, Vec<u8>, ()> for HeartbeatProtocol {
+//! // Inbound messages carry the instant they were received, so the protocol never reads a clock.
+//! impl Protocol<(Instant, Vec<u8>), Vec<u8>, ()> for HeartbeatProtocol {
 //!     type Rout = Vec<u8>;
 //!     type Wout = Vec<u8>;
 //!     type Eout = ();
 //!     type Error = MyError;
 //!     type Time = Instant;  // Using std::time::Instant
 //!
-//!     fn handle_read(&mut self, msg: Vec<u8>) -> Result<(), Self::Error> {
+//!     fn handle_read(&mut self, (now, _msg): (Instant, Vec<u8>)) -> Result<(), Self::Error> {
 //!         // Reset heartbeat timer on any received message
-//!         self.next_heartbeat = Some(Instant::now() + self.heartbeat_interval);
+//!         self.next_heartbeat = Some(now + self.heartbeat_interval);
 //!         Ok(())
 //!     }
 //!
@@ -195,7 +210,23 @@
 //!     fn poll_timeout(&mut self) -> Option<Instant> {
 //!         self.next_heartbeat
 //!     }
+//!
+//!     fn close(&mut self, _now: Instant) -> Result<(), Self::Error> {
+//!         // Say goodbye and stop the heartbeat timer
+//!         self.pending_write = Some(b"BYE".to_vec());
+//!         self.next_heartbeat = None;
+//!         Ok(())
+//!     }
 //! }
+//!
+//! let start = Instant::now();
+//! let mut protocol = HeartbeatProtocol::new(Duration::from_secs(1));
+//! protocol.handle_read((start, b"hello".to_vec())).unwrap();
+//! assert_eq!(protocol.poll_timeout(), Some(start + Duration::from_secs(1)));
+//!
+//! protocol.close(start + Duration::from_millis(500)).unwrap();
+//! assert_eq!(protocol.poll_write(), Some(b"BYE".to_vec()));
+//! assert_eq!(protocol.poll_timeout(), None);
 //! ```
 //!
 //! ### Using tick counts (no_std friendly)
@@ -411,6 +442,12 @@
 //!
 //!     fn poll_write(&mut self) -> Option<Self::Wout> {
 //!         self.inner.poll_write()
+//!     }
+//!
+//!     fn close(&mut self, now: Self::Time) -> Result<(), Self::Error> {
+//!         println!("CLOSE");
+//!         // Pass the caller's time down so the inner protocol never needs a clock
+//!         self.inner.close(now)
 //!     }
 //! }
 //! ```
@@ -712,11 +749,34 @@ pub trait Protocol<Rin, Win, Ein> {
     ///
     /// Called when the protocol should perform cleanup and release resources.
     ///
+    /// Closing often produces output of its own, such as a goodbye packet, an alert, or an
+    /// abort that is queued for [`poll_write`]. Unlike `handle_read`, `handle_write` and
+    /// `handle_event`, there is no input message here to carry the current time, so it is
+    /// passed explicitly. A protocol can stamp that output, or arm a final timer, without
+    /// reading a clock or reusing the last instant it happened to see.
+    ///
+    /// # Parameters
+    ///
+    /// - `_now`: The current time value (type specified by [`Self::Time`])
+    ///
     /// # Returns
     ///
     /// - `Ok(())` by default
     /// - Override to implement cleanup logic
-    fn close(&mut self) -> Result<(), Self::Error> {
+    ///
+    /// # Examples
+    ///
+    /// ```ignore
+    /// fn close(&mut self, now: std::time::Instant) -> Result<(), Self::Error> {
+    ///     // Queue a goodbye message stamped with the time of closing
+    ///     self.write_outs.push_back(Goodbye { now });
+    ///     Ok(())
+    /// }
+    /// ```
+    ///
+    /// [`poll_write`]: Protocol::poll_write
+    /// [`Self::Time`]: Protocol::Time
+    fn close(&mut self, _now: Self::Time) -> Result<(), Self::Error> {
         Ok(())
     }
 }
@@ -771,8 +831,8 @@ where
         (**self).poll_timeout()
     }
 
-    fn close(&mut self) -> Result<(), P::Error> {
-        (**self).close()
+    fn close(&mut self, now: P::Time) -> Result<(), P::Error> {
+        (**self).close(now)
     }
 }
 
@@ -821,7 +881,7 @@ where
         (**self).poll_timeout()
     }
 
-    fn close(&mut self) -> Result<(), P::Error> {
-        (**self).close()
+    fn close(&mut self, now: P::Time) -> Result<(), P::Error> {
+        (**self).close(now)
     }
 }
