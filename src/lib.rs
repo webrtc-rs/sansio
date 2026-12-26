@@ -70,17 +70,10 @@
 //!
 //! ```rust
 //! use sansio::Protocol;
-//! # extern crate std;
 //! # use std::collections::VecDeque;
 //!
 //! # #[derive(Debug)]
 //! # struct MyError;
-//! # impl std::fmt::Display for MyError {
-//! #     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-//! #         write!(f, "MyError")
-//! #     }
-//! # }
-//! # impl std::error::Error for MyError {}
 //! #
 //! /// A simple uppercase protocol: converts incoming strings to uppercase
 //! struct UppercaseProtocol {
@@ -143,19 +136,12 @@
 //! ### Using std::time::Instant
 //!
 //! ```rust
-//! # extern crate std;
 //! use sansio::Protocol;
 //! use std::collections::VecDeque;
 //! use std::time::{Duration, Instant};
 //!
 //! # #[derive(Debug)]
 //! # struct MyError;
-//! # impl std::fmt::Display for MyError {
-//! #     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-//! #         write!(f, "MyError")
-//! #     }
-//! # }
-//! # impl std::error::Error for MyError {}
 //! #
 //! /// A protocol that sends periodic heartbeats
 //! struct HeartbeatProtocol {
@@ -240,17 +226,10 @@
 //!
 //! ```rust
 //! use sansio::Protocol;
-//! # extern crate std;
 //! # use std::collections::VecDeque;
 //!
 //! # #[derive(Debug)]
 //! # struct MyError;
-//! # impl std::fmt::Display for MyError {
-//! #     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-//! #         write!(f, "MyError")
-//! #     }
-//! # }
-//! # impl std::error::Error for MyError {}
 //! #
 //! /// A protocol with timeout using tick counts (no_std friendly)
 //! struct TickProtocol {
@@ -312,17 +291,10 @@
 //!
 //! ```rust
 //! use sansio::Protocol;
-//! # extern crate std;
 //! # use std::collections::VecDeque;
 //!
 //! # #[derive(Debug)]
 //! # struct MyError;
-//! # impl std::fmt::Display for MyError {
-//! #     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-//! #         write!(f, "MyError")
-//! #     }
-//! # }
-//! # impl std::error::Error for MyError {}
 //! #
 //! /// Custom event types
 //! #[derive(Debug, PartialEq)]
@@ -403,12 +375,6 @@
 //!
 //! # #[derive(Debug)]
 //! # struct MyError;
-//! # impl std::fmt::Display for MyError {
-//! #     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-//! #         write!(f, "MyError")
-//! #     }
-//! # }
-//! # impl std::error::Error for MyError {}
 //! #
 //! /// A protocol wrapper that logs all messages
 //! struct LoggingWrapper<P> {
@@ -484,16 +450,9 @@
 //!
 //! ```no_run
 //! # use sansio::Protocol;
-//! # extern crate std;
 //! # use std::collections::VecDeque;
 //! # #[derive(Debug)]
 //! # struct MyError;
-//! # impl std::fmt::Display for MyError {
-//! #     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-//! #         write!(f, "MyError")
-//! #     }
-//! # }
-//! # impl std::error::Error for MyError {}
 //! # struct UppercaseProtocol { routs: VecDeque<String>, wouts: VecDeque<String> }
 //! # impl UppercaseProtocol { fn new() -> Self { Self { routs: VecDeque::new(), wouts: VecDeque::new() } } }
 //! # impl Protocol<String, String, ()> for UppercaseProtocol {
@@ -529,7 +488,6 @@
     html_logo_url = "https://raw.githubusercontent.com/webrtc-rs/sansio/master/sansio-white.png"
 )]
 #![warn(rust_2018_idioms)]
-#![allow(dead_code)]
 #![warn(missing_docs)]
 
 extern crate alloc;
