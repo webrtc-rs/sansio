@@ -285,7 +285,8 @@ Traditional protocol implementations mix I/O and protocol logic:
 // Traditional approach - tightly coupled to async I/O
 async fn handle_connection(mut stream: TcpStream) {
     let mut buf = [0u8; 1024];
-    while let Ok(n) = stream.read(&mut buf).await {
+    // Ok(0) means the peer closed the connection
+    while let Ok(n @ 1..) = stream.read(&mut buf).await {
         // Protocol logic mixed with I/O
         let response = process(&buf[..n]);
         stream.write_all(&response).await.unwrap();
@@ -305,7 +306,8 @@ impl Protocol<Vec<u8>, Vec<u8>, ()> for MyProtocol { /* ... */ }
 // I/O layer is separate and can be swapped
 async fn handle_connection(mut stream: TcpStream, mut protocol: MyProtocol) {
     let mut buf = [0u8; 1024];
-    while let Ok(n) = stream.read(&mut buf).await {
+    // Ok(0) means the peer closed the connection
+    while let Ok(n @ 1..) = stream.read(&mut buf).await {
         protocol.handle_read(buf[..n].to_vec()).unwrap();
         while let Some(response) = protocol.poll_write() {
             stream.write_all(&response).await.unwrap();
