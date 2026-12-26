@@ -811,103 +811,69 @@ pub trait Protocol<Rin, Win, Ein> {
 // Blanket Implementations
 // ========================================
 
-/// Blanket implementation for mutable references.
-///
-/// This allows protocols to be used through mutable references without
-/// requiring explicit dereferencing.
-impl<P, Rin, Win, Ein> Protocol<Rin, Win, Ein> for &mut P
-where
-    P: Protocol<Rin, Win, Ein> + ?Sized,
-{
-    type Rout = P::Rout;
-    type Wout = P::Wout;
-    type Eout = P::Eout;
-    type Error = P::Error;
-    type Time = P::Time;
+macro_rules! forward_protocol {
+    ($(#[$doc:meta])* $ty:ty) => {
+        $(#[$doc])*
+        impl<P, Rin, Win, Ein> Protocol<Rin, Win, Ein> for $ty
+        where
+            P: Protocol<Rin, Win, Ein> + ?Sized,
+        {
+            type Rout = P::Rout;
+            type Wout = P::Wout;
+            type Eout = P::Eout;
+            type Error = P::Error;
+            type Time = P::Time;
 
-    fn handle_read(&mut self, msg: Rin) -> Result<(), P::Error> {
-        (**self).handle_read(msg)
-    }
+            fn handle_read(&mut self, msg: Rin) -> Result<(), P::Error> {
+                (**self).handle_read(msg)
+            }
 
-    fn poll_read(&mut self) -> Option<P::Rout> {
-        (**self).poll_read()
-    }
+            fn poll_read(&mut self) -> Option<P::Rout> {
+                (**self).poll_read()
+            }
 
-    fn handle_write(&mut self, msg: Win) -> Result<(), P::Error> {
-        (**self).handle_write(msg)
-    }
+            fn handle_write(&mut self, msg: Win) -> Result<(), P::Error> {
+                (**self).handle_write(msg)
+            }
 
-    fn poll_write(&mut self) -> Option<P::Wout> {
-        (**self).poll_write()
-    }
+            fn poll_write(&mut self) -> Option<P::Wout> {
+                (**self).poll_write()
+            }
 
-    fn handle_event(&mut self, evt: Ein) -> Result<(), P::Error> {
-        (**self).handle_event(evt)
-    }
+            fn handle_event(&mut self, evt: Ein) -> Result<(), P::Error> {
+                (**self).handle_event(evt)
+            }
 
-    fn poll_event(&mut self) -> Option<P::Eout> {
-        (**self).poll_event()
-    }
+            fn poll_event(&mut self) -> Option<P::Eout> {
+                (**self).poll_event()
+            }
 
-    fn handle_timeout(&mut self, now: P::Time) -> Result<(), P::Error> {
-        (**self).handle_timeout(now)
-    }
+            fn handle_timeout(&mut self, now: P::Time) -> Result<(), P::Error> {
+                (**self).handle_timeout(now)
+            }
 
-    fn poll_timeout(&mut self) -> Option<P::Time> {
-        (**self).poll_timeout()
-    }
+            fn poll_timeout(&mut self) -> Option<P::Time> {
+                (**self).poll_timeout()
+            }
 
-    fn close(&mut self, now: P::Time) -> Result<(), P::Error> {
-        (**self).close(now)
-    }
+            fn close(&mut self, now: P::Time) -> Result<(), P::Error> {
+                (**self).close(now)
+            }
+        }
+    };
 }
 
-/// Blanket implementation for boxed protocols.
-///
-/// This allows protocols to be used through `Box<dyn Protocol>` for dynamic dispatch.
-impl<P, Rin, Win, Ein> Protocol<Rin, Win, Ein> for Box<P>
-where
-    P: Protocol<Rin, Win, Ein> + ?Sized,
-{
-    type Rout = P::Rout;
-    type Wout = P::Wout;
-    type Eout = P::Eout;
-    type Error = P::Error;
-    type Time = P::Time;
+forward_protocol! {
+    /// Blanket implementation for mutable references.
+    ///
+    /// This allows protocols to be used through mutable references without
+    /// requiring explicit dereferencing.
+    &mut P
+}
 
-    fn handle_read(&mut self, msg: Rin) -> Result<(), P::Error> {
-        (**self).handle_read(msg)
-    }
-
-    fn poll_read(&mut self) -> Option<P::Rout> {
-        (**self).poll_read()
-    }
-
-    fn handle_write(&mut self, msg: Win) -> Result<(), P::Error> {
-        (**self).handle_write(msg)
-    }
-
-    fn poll_write(&mut self) -> Option<P::Wout> {
-        (**self).poll_write()
-    }
-
-    fn handle_event(&mut self, evt: Ein) -> Result<(), P::Error> {
-        (**self).handle_event(evt)
-    }
-
-    fn poll_event(&mut self) -> Option<P::Eout> {
-        (**self).poll_event()
-    }
-
-    fn handle_timeout(&mut self, now: P::Time) -> Result<(), P::Error> {
-        (**self).handle_timeout(now)
-    }
-
-    fn poll_timeout(&mut self) -> Option<P::Time> {
-        (**self).poll_timeout()
-    }
-
-    fn close(&mut self, now: P::Time) -> Result<(), P::Error> {
-        (**self).close(now)
-    }
+forward_protocol! {
+    /// Blanket implementation for boxed protocols.
+    ///
+    /// This allows protocols to be used through `Box<dyn Protocol>` for dynamic dispatch.
+    Box<P>
 }
