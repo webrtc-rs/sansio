@@ -256,15 +256,17 @@
 //! struct TickProtocol {
 //!     next_timeout_tick: Option<u64>,
 //!     timeout_interval: u64,
-//!     messages: VecDeque<Vec<u8>>,
+//!     read_outs: VecDeque<Vec<u8>>,
+//!     write_outs: VecDeque<Vec<u8>>,
 //! }
 //!
 //! impl TickProtocol {
-//!     fn new(timeout_interval: u64) -> Self {
+//!     fn new(now: u64, timeout_interval: u64) -> Self {
 //!         Self {
-//!             next_timeout_tick: None,
+//!             next_timeout_tick: Some(now + timeout_interval),
 //!             timeout_interval,
-//!             messages: VecDeque::new(),
+//!             read_outs: VecDeque::new(),
+//!             write_outs: VecDeque::new(),
 //!         }
 //!     }
 //! }
@@ -277,21 +279,21 @@
 //!     type Time = u64;  // Using tick counts for embedded systems
 //!
 //!     fn handle_read(&mut self, msg: Vec<u8>) -> Result<(), Self::Error> {
-//!         self.messages.push_back(msg);
+//!         self.read_outs.push_back(msg);
 //!         Ok(())
 //!     }
 //!
 //!     fn poll_read(&mut self) -> Option<Self::Rout> {
-//!         self.messages.pop_front()
+//!         self.read_outs.pop_front()
 //!     }
 //!
 //!     fn handle_write(&mut self, msg: Vec<u8>) -> Result<(), Self::Error> {
-//!         self.messages.push_back(msg);
+//!         self.write_outs.push_back(msg);
 //!         Ok(())
 //!     }
 //!
 //!     fn poll_write(&mut self) -> Option<Self::Wout> {
-//!         self.messages.pop_front()
+//!         self.write_outs.pop_front()
 //!     }
 //!
 //!     fn handle_timeout(&mut self, current_tick: u64) -> Result<(), Self::Error> {
@@ -304,6 +306,17 @@
 //!         self.next_timeout_tick
 //!     }
 //! }
+//!
+//! let mut protocol = TickProtocol::new(0, 10);
+//! assert_eq!(protocol.poll_timeout(), Some(10));
+//!
+//! // Inbound data comes out of poll_read only
+//! protocol.handle_read(b"hello".to_vec()).unwrap();
+//! assert_eq!(protocol.poll_write(), None);
+//! assert_eq!(protocol.poll_read(), Some(b"hello".to_vec()));
+//!
+//! protocol.handle_timeout(10).unwrap();
+//! assert_eq!(protocol.poll_timeout(), Some(20));
 //! ```
 //!
 //! ## Event Handling Example
